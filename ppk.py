@@ -19,7 +19,6 @@ MATERIALS_LEFT_NBT = r"""{Items: [{Slot: 0b, id: "minecraft:gray_stained_glass_p
 
 MATERIALS_RIGHT_NBT = r"""{Items: [{Slot: 0b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 1b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 2b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 3b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 4b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 5b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 6b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 7b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 8b, id: "minecraft:gray_stained_glass_pane", Count: 1b, tag: {display: {Name: '{"text":"Separator","color":"gray"}'}}}, {Slot: 9b, id: "minecraft:string", Count: 16b}, {Slot: 10b, id: "minecraft:string", Count: 16b}, {Slot: 11b, id: "minecraft:nether_brick", Count: 48b}, {Slot: 12b, id: "minecraft:nether_brick", Count: 35b}, {Slot: 13b, id: "minecraft:nether_brick", Count: 24b}, {Slot: 14b, id: "minecraft:ender_pearl", Count: 4b}, {Slot: 15b, id: "minecraft:oak_planks", Count: 22b}, {Slot: 16b, id: "minecraft:fire_charge", Count: 16b}, {Slot: 17b, id: "minecraft:leather", Count: 8b}, {Slot: 18b, id: "minecraft:string", Count: 48b}, {Slot: 19b, id: "minecraft:string", Count: 48b}, {Slot: 20b, id: "minecraft:nether_brick", Count: 64b}, {Slot: 21b, id: "minecraft:nether_brick", Count: 64b}, {Slot: 22b, id: "minecraft:nether_brick", Count: 48b}, {Slot: 23b, id: "minecraft:ender_pearl", Count: 12b}, {Slot: 24b, id: "minecraft:oak_planks", Count: 42b}, {Slot: 25b, id: "minecraft:fire_charge", Count: 48b}, {Slot: 26b, id: "minecraft:leather", Count: 24b}]}"""
 
-
 def generate_reset_function():
     cmds = [
         "clear @p",
@@ -129,6 +128,7 @@ def generate_lobby_function():
         f"execute in the_nether run tp @p {LOBBY_TP_COORDS} 180 0",
         f"execute in the_nether run spawnpoint @p {spawn_coords}",
         "clear @p",
+        "tag @p remove active_run",
         "gamerule doImmediateRespawn true",
         "effect give @p minecraft:instant_health 1 255 true",
         "effect give @p minecraft:saturation 1 255 true",
@@ -194,6 +194,15 @@ def generate_load_function():
         "scoreboard objectives add deaths deathCount",
         "scoreboard objectives add cooldown dummy",
         "",
+        "# Timer objectives",
+        "scoreboard objectives add ticks dummy",
+        "scoreboard objectives add seconds dummy",
+        "scoreboard objectives add minutes dummy",
+        "",
+        "# Structure checking objectives",
+        "scoreboard objectives add in_fortress dummy",
+        "scoreboard objectives add has_bricks dummy",
+        "",
         "# Force-load the Nether lobby chunk so block-checks and fills always work",
         "execute in minecraft:the_nether run forceload add 0 0",
         "",
@@ -203,6 +212,38 @@ def generate_load_function():
         "",
         "# If the lobby floor already exists, just run standard lobby setup (rejoins)",
         "execute in minecraft:the_nether if block 0 98 0 polished_andesite run schedule function practice:lobby 1s replace"
+    ]
+    return "\n".join(cmds)
+
+
+def generate_check_goals_function():
+    cmds = [
+        "# --- TICK/TIMER MATH ---",
+        "scoreboard players add @s ticks 1",
+        "execute if score @s ticks matches 20.. run scoreboard players add @s seconds 1",
+        "execute if score @s ticks matches 20.. run scoreboard players set @s ticks 0",
+        "execute if score @s seconds matches 60.. run scoreboard players add @s minutes 1",
+        "execute if score @s seconds matches 60.. run scoreboard players set @s seconds 0",
+        "",
+        "# Display current time on Actionbar",
+        'execute as @s run title @s actionbar [{"text":"Time: ","color":"gray"},{"score":{"name":"@s","objective":"minutes"},"color":"gold"},{"text":"m ","color":"gold"},{"score":{"name":"@s","objective":"seconds"},"color":"gold"},{"text":"s","color":"gold"}]',
+        "",
+        "# --- DYNAMIC BRICK CHECK (SINGULAR OR PLURAL) ---",
+        "scoreboard players set @s has_bricks 0",
+        "execute if entity @s[nbt={Inventory:[{id:\"minecraft:nether_brick\"}]}] run scoreboard players set @s has_bricks 1",
+        "execute if entity @s[nbt={Inventory:[{id:\"minecraft:nether_bricks\"}]}] run scoreboard players set @s has_bricks 1",
+        "",
+        "# --- CHECK COMPLETION CRITERIA ---",
+        "# 1. Must have been active for at least 1 second (prevents 1-tick teleport glitches)",
+        "# 2. Must have found the fortress (verified via vanilla advancement check)",
+        "# 3. Must possess: Nether Bricks (either block or item), Glowstone, White Wool, and Sticks",
+        "execute if score @s seconds matches 1.. "
+        "if entity @s[advancements={minecraft:nether/find_fortress=true}] "
+        "if score @s has_bricks matches 1 "
+        "if entity @s[nbt={Inventory:[{id:\"minecraft:glowstone\"}]}] "
+        "if entity @s[nbt={Inventory:[{id:\"minecraft:white_wool\"}]}] "
+        "if entity @s[nbt={Inventory:[{id:\"minecraft:stick\"}]}] "
+        "run function practice:complete"
     ]
     return "\n".join(cmds)
 
@@ -223,6 +264,10 @@ def write_files():
     with open(os.path.join(system_tag_dir, "tick.json"), "w") as f:
         f.write('{"values": ["practice:tick"]}')
 
+    # --- LOCATION PREDICATE SETUP ---
+    predicate_dir = os.path.join(DATAPACK_PATH, "data", "practice", "predicates")
+    os.makedirs(predicate_dir, exist_ok=True)
+
     with open(os.path.join(func_dir, "load.mcfunction"), "w") as f:
         f.write(generate_load_function())
 
@@ -235,19 +280,62 @@ def write_files():
     with open(os.path.join(func_dir, "rebuild.mcfunction"), "w") as f:
         f.write(generate_rebuild_function())
 
+    with open(os.path.join(func_dir, "check_goals.mcfunction"), "w") as f:
+        f.write(generate_check_goals_function())
+
+    # Write start.mcfunction
     with open(os.path.join(func_dir, "start.mcfunction"), "w") as f:
         f.write(
             "execute in the_nether run spreadplayers 0 0 1000 20000 under 120 false @p\n"
             "scoreboard players set @p cooldown 20\n"
             "effect give @p minecraft:fire_resistance 180 0 true\n"
             "function practice:reset\n"
+            "\n"
+            "# Initialize Timer Scores\n"
+            "scoreboard players set @p ticks 0\n"
+            "scoreboard players set @p seconds 0\n"
+            "scoreboard players set @p minutes 0\n"
+            "tag @p add active_run\n"
+            "\n"
+            "# Reset the fortress advancement for this run\n"
+            "advancement revoke @p only minecraft:nether/find_fortress\n"
+            "\n"
+            "# Delay placing the command block by 1 second (20 ticks)\n"
+            "schedule function practice:place_locate 20t\n"
         )
 
-    # tick.mcfunction only handles active in-game tracking now
+    # Write place_locate.mcfunction (Runs 1s after start)
+    with open(os.path.join(func_dir, "place_locate.mcfunction"), "w") as f:
+        f.write(
+            "execute at @p run setblock ~2 ~ ~ repeating_command_block{Command:\"execute as @p at @s run locate fortress\",auto:1b,TrackOutput:1b} replace\n"
+            "execute at @p run summon armor_stand ~2 ~ ~ {Tags:[\"locate_marker\"],Marker:1b,Invisible:1b}\n"
+            "schedule function practice:print_locate 5t\n"
+        )
+
+    # Write print_locate.mcfunction (Handles 5-tick delayed coordinate printing)
+    with open(os.path.join(func_dir, "print_locate.mcfunction"), "w") as f:
+        f.write(
+            "execute at @e[tag=locate_marker,limit=1] run data modify storage pk locate_result set from block ~ ~ ~ LastOutput\n"
+            "execute as @p run tellraw @s {\"storage\":\"pk\",\"nbt\":\"locate_result\",\"interpret\":true}\n"
+            "execute at @e[tag=locate_marker,limit=1] run setblock ~ ~ ~ air\n"
+            "kill @e[tag=locate_marker]\n"
+        )
+
+    # Write complete.mcfunction
+    with open(os.path.join(func_dir, "complete.mcfunction"), "w") as f:
+        f.write(
+            'title @s title [{"score":{"name":"@s","objective":"minutes"},"color":"gold"},{"text":"m ","color":"gold"},{"score":{"name":"@s","objective":"seconds"},"color":"gold"},{"text":"s","color":"gold"}]\n'
+            "tag @s remove active_run\n"
+            "function practice:lobby\n"
+        )
+
+    # tick.mcfunction handles triggers and background math
     with open(os.path.join(func_dir, "tick.mcfunction"), "w") as f:
         f.write(
             "# Cooldown math\n"
             "execute as @a[scores={cooldown=1..}] run scoreboard players remove @s cooldown 1\n\n"
+            "# Active run verification\n"
+            "execute as @a[tag=active_run] run function practice:check_goals\n\n"
             "# Quick reset detection (dropping iron pickaxe)\n"
             "execute as @a[scores={cooldown=..0}] at @s if entity @e[type=item,nbt={Item:{id:\"minecraft:iron_pickaxe\"}},distance=..3] run function practice:lobby\n\n"
             "# Death detection\n"
@@ -255,6 +343,7 @@ def write_files():
         )
 
     print("Datapack compiled successfully!")
+
 
 if __name__ == "__main__":
     write_files()
